@@ -1,3 +1,8 @@
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
+from langchain_core.output_parsers import StrOutputParser
+import os
+
 PROMPT_TEMPLATE = """
 CONTEXTO:
 {contexto}
@@ -20,10 +25,21 @@ Pergunta: "Você acha isso bom ou ruim?"
 Resposta: "Não tenho informações necessárias para responder sua pergunta."
 
 PERGUNTA DO USUÁRIO:
-{pergunta}
+{question}
 
 RESPONDA A "PERGUNTA DO USUÁRIO"
 """
 
-def search_prompt(question=None):
-    pass
+def search_prompt():
+    prompt = ChatPromptTemplate.from_template(PROMPT_TEMPLATE)
+    model = ChatOpenAI(model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), temperature=0.1)
+    chain = prompt | model | StrOutputParser()
+    return chain
+
+# store é o banco vetorial
+# question é a pergunta do usuário
+# filter é o filtro de metadados
+def perform_search(store, question, filter=None):
+    results = store.similarity_search(question, k=10, filter=filter)
+    context = "\n---\n".join([doc.page_content for doc in results])
+    return context

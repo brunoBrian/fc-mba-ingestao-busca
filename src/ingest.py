@@ -13,45 +13,42 @@ for k in ("DATABASE_URL", "PG_VECTOR_COLLECTION_NAME", "PDF_PATH"):
     if not os.getenv(k):
         raise RuntimeError(f"Environment variable {k} is not set.")
 
-current_dir = Path(__file__).parent.parent
-pdf_path = current_dir / os.getenv("PDF_PATH")
+def ingest_pdf():
+    current_dir = Path(__file__).parent.parent
+    pdf_path = current_dir / os.getenv("PDF_PATH")
 
-docs = PyPDFLoader(str(pdf_path)).load()
+    docs = PyPDFLoader(str(pdf_path)).load()
 
-chunks = RecursiveCharacterTextSplitter(
-    chunk_size=1000,
-    chunk_overlap=150,
-    add_start_index=False
-).split_documents(docs)
+    chunks = RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=150,
+        add_start_index=False
+    ).split_documents(docs)
 
-if not chunks:
-    raise SystemExit(0)
+    if not chunks:
+        raise SystemExit(0)
 
-enriched = [ # serve para enriquecer os documentos com metadados
-    Document(
-        page_content=d.page_content,
-        metadata={k: v for k, v in d.metadata.items() if v not in ("", None)}
+    enriched = [ # serve para enriquecer os documentos com metadados
+        Document(
+            page_content=d.page_content,
+            metadata={k: v for k, v in d.metadata.items() if v not in ("", None)}
+        )
+        for d in chunks
+    ]
+
+    ids = [f"doc-{i}" for i in range(len(enriched))] 
+
+    embeddings = OpenAIEmbeddings(model=os.getenv("OPENAI_MODEL", os.getenv("OPENAI_EMBEDDING_MODEL")))
+
+    vector_store = PGVector(
+        embeddings=embeddings,
+        collection_name=os.getenv("PG_VECTOR_COLLECTION_NAME"),
+        connection=os.getenv("DATABASE_URL"),
+        use_jsonb=True,
     )
-    for d in chunks
-]
 
-ids = [f"doc-{i}" for i in range(len(enriched))] 
-
-embeddings = OpenAIEmbeddings(model=os.getenv("OPENAI_MODEL", "text-embedding-3-small"))
-
-vector_store = PGVector(
-    embeddings=embeddings,
-    collection_name=os.getenv("PG_VECTOR_COLLECTION_NAME"),
-    connection=os.getenv("DATABASE_URL"),
-    use_jsonb=True,
-)
-
-vector_store.add_documents(documents=enriched, ids=ids)
+    vector_store.add_documents(documents=enriched, ids=ids)
 
 
-# def ingest_pdf():
-#     pass
-
-
-# if __name__ == "__main__":
-#     ingest_pdf()
+if __name__ == "__main__":
+    ingest_pdf()
